@@ -16,22 +16,20 @@ class AppointmentController extends Controller
         abort_unless($user instanceof User, 403);
 
         $validated = $request->validated();
-
         $service = config('appointments.services')[$validated['service']];
 
-        Appointment::create([
+        $appointment = Appointment::create([
             'user_id' => $user->getAuthIdentifier(),
+            'hospital_id' => $validated['hospital_id'],
             'service' => $service['name'],
             'appointment_date' => $validated['appointment_date'],
             'fee' => $service['fee'],
-            'payment_method' => $validated['payment_method'],
-            'payment_status' => 'Pending',
             'status' => 'Pending',
         ]);
 
         return redirect()
             ->route('dashboard')
-            ->with('status', 'Appointment scheduled. Payment is pending and must be completed at the clinic.');
+            ->with('status', 'Appointment submitted. Please wait for administrator approval.');
     }
 
     public function cancel(Request $request, Appointment $appointment): RedirectResponse
@@ -51,5 +49,34 @@ class AppointmentController extends Controller
         return redirect()
             ->route('dashboard')
             ->with('status', 'Appointment cancelled.');
+    }
+
+    public function accept(Request $request, Appointment $appointment): RedirectResponse
+    {
+        abort_unless($request->user() instanceof User && $request->user()->isAdmin(), 403);
+
+        if ($appointment->status !== 'Pending') {
+            return redirect()
+                ->route('dashboard')
+                ->with('error', 'Only pending appointment requests can be accepted.');
+        }
+
+        $appointment->update(['status' => 'Approved']);
+
+        return redirect()
+            ->route('dashboard')
+            ->with('status', 'Appointment request accepted.');
+    }
+
+    public function clear(Request $request): RedirectResponse
+    {
+        abort_unless($request->user() instanceof User && $request->user()->isAdmin(), 403);
+
+        $deletedCount = Appointment::query()->delete();
+        $recordLabel = $deletedCount === 1 ? 'appointment record' : 'appointment records';
+
+        return redirect()
+            ->route('dashboard')
+            ->with('status', "{$deletedCount} {$recordLabel} cleared.");
     }
 }

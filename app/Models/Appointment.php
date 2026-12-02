@@ -14,11 +14,10 @@ class Appointment extends Model
 
     protected $fillable = [
         'user_id',
+        'hospital_id',
         'service',
         'appointment_date',
         'fee',
-        'payment_method',
-        'payment_status',
         'status',
     ];
 
@@ -33,5 +32,10 @@ class Appointment extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function hospital(): BelongsTo
+    {
+        return $this->belongsTo(Hospital::class);
     }
 }

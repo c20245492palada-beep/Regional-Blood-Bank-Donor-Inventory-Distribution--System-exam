@@ -6,7 +6,14 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\BloodBagController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DistributionLogController;
+use App\Http\Controllers\DonorController;
+use App\Http\Controllers\HospitalController;
+use App\Http\Controllers\HospitalRequestController;
+use App\Http\Controllers\OperationsController;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login');
@@ -36,4 +43,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/appointments', [AppointmentController::class, 'store'])->name('appointments.store');
     Route::post('/appointments/{appointment}/cancel', [AppointmentController::class, 'cancel'])->name('appointments.cancel');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+});
+
+Route::middleware(['auth', EnsureUserIsAdmin::class])->group(function () {
+    Route::post('/appointments/{appointment}/accept', [AppointmentController::class, 'accept'])->name('appointments.accept');
+    Route::delete('/appointments', [AppointmentController::class, 'clear'])->name('appointments.clear');
+    Route::get('/operations', [OperationsController::class, 'index'])->name('operations.index');
+    Route::post('/operations/donors', [DonorController::class, 'store'])->name('operations.donors.store');
+    Route::post('/operations/hospitals', [HospitalController::class, 'store'])->name('operations.hospitals.store');
+    Route::post('/operations/hospital-requests', [HospitalRequestController::class, 'store'])->name('operations.hospital-requests.store');
+    Route::post('/operations/blood-bags', [BloodBagController::class, 'storeFromOperations'])->name('operations.blood-bags.store');
+    Route::post('/operations/distributions', [DistributionLogController::class, 'storeFromOperations'])->name('operations.distributions.store');
 });

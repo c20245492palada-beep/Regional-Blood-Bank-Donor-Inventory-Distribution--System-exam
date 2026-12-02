@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Appointment;
+use App\Models\Hospital;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,7 @@ class AuthenticationAndAppointmentTest extends TestCase
             'phone_number' => '09171234567',
             'password' => 'safe-password-123',
             'password_confirmation' => 'safe-password-123',
+            'role' => 'admin',
         ]);
 
         $response->assertRedirect(route('dashboard'));
@@ -31,6 +33,7 @@ class AuthenticationAndAppointmentTest extends TestCase
             'name' => 'Alex Rivera',
             'email' => 'alex@example.com',
             'phone_number' => '+639171234567',
+            'role' => 'patient',
         ]);
         $this->assertDatabaseMissing('users', [
             'email' => 'alex@example.com',
@@ -157,10 +160,40 @@ class AuthenticationAndAppointmentTest extends TestCase
         $this->post(route('appointments.store'), [
             'service' => 'screening',
             'appointment_date' => today()->addDay()->toDateString(),
-            'payment_method' => 'Cash',
         ])->assertRedirect(route('login'));
         $this->post(route('appointments.cancel', $appointment))
             ->assertRedirect(route('login'));
+        $this->delete(route('appointments.clear'))
+            ->assertRedirect(route('login'));
+
+        $this->assertModelExists($appointment);
+    }
+
+    public function test_admin_can_clear_all_appointments_and_reports_the_result(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $firstPatient = User::factory()->create();
+        $secondPatient = User::factory()->create();
+        Appointment::factory()->for($firstPatient)->create(['status' => 'Approved']);
+        Appointment::factory()->for($firstPatient)->create(['status' => 'Cancelled']);
+        Appointment::factory()->for($secondPatient)->create();
+
+        $this->actingAs($admin)
+            ->delete(route('appointments.clear'))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', '3 appointment records cleared.');
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    public function test_patient_cannot_clear_appointments(): void
+    {
+        $patient = User::factory()->create(['role' => 'patient']);
+        $appointment = Appointment::factory()->for($patient)->create();
+
+        $this->actingAs($patient)
+            ->delete(route('appointments.clear'))
+            ->assertForbidden();
 
         $this->assertModelExists($appointment);
     }
@@ -168,44 +201,76 @@ class AuthenticationAndAppointmentTest extends TestCase
     public function test_authenticated_user_can_book_an_appointment_with_server_calculated_fee(): void
     {
         $user = User::factory()->create();
+        $hospital = Hospital::create([
+            'hospital_name' => 'Bacolod City Hospital',
+            'province' => 'Negros Occidental',
+        ]);
 
         $this->actingAs($user)->post(route('appointments.store'), [
+            'hospital_id' => $hospital->id,
             'service' => 'plasma',
             'appointment_date' => today()->addDay()->toDateString(),
-            'payment_method' => 'GCash',
             'fee' => 1,
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', 'Appointment submitted. Please wait for administrator approval.');
 
         $appointment = Appointment::query()->sole();
 
         $this->assertSame($user->id, $appointment->user_id);
+        $this->assertSame($hospital->id, $appointment->hospital_id);
         $this->assertSame('Plasma donation', $appointment->service);
         $this->assertSame('1200.00', $appointment->fee);
-        $this->assertSame('GCash', $appointment->payment_method);
-        $this->assertSame('Pending', $appointment->payment_status);
         $this->assertSame('Pending', $appointment->status);
     }
 
     public function test_invalid_appointment_service_is_rejected(): void
     {
+        $hospital = Hospital::create([
+            'hospital_name' => 'Negros Occidental Test Hospital',
+            'province' => 'Negros Occidental',
+        ]);
+
         $this->actingAs(User::factory()->create())
             ->post(route('appointments.store'), [
+                'hospital_id' => $hospital->id,
                 'service' => 'free',
                 'appointment_date' => today()->addDay()->toDateString(),
-                'payment_method' => 'Cash',
             ])
             ->assertSessionHasErrors('service');
 
         $this->assertDatabaseCount('appointments', 0);
     }
 
-    public function test_past_appointment_date_is_rejected(): void
+    public function test_appointment_requires_a_hospital_in_negros_occidental(): void
     {
+        $hospital = Hospital::create([
+            'hospital_name' => 'Iloilo Test Hospital',
+            'province' => 'Iloilo',
+        ]);
+
         $this->actingAs(User::factory()->create())
             ->post(route('appointments.store'), [
+                'hospital_id' => $hospital->id,
+                'service' => 'plasma',
+                'appointment_date' => today()->addDay()->toDateString(),
+            ])
+            ->assertSessionHasErrors('hospital_id');
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    public function test_past_appointment_date_is_rejected(): void
+    {
+        $hospital = Hospital::create([
+            'hospital_name' => 'Negros Occidental Past-Date Hospital',
+            'province' => 'Negros Occidental',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('appointments.store'), [
+                'hospital_id' => $hospital->id,
                 'service' => 'plasma',
                 'appointment_date' => today()->subDay()->toDateString(),
-                'payment_method' => 'GCash',
             ])
             ->assertSessionHasErrors('appointment_date');
 
@@ -215,19 +280,22 @@ class AuthenticationAndAppointmentTest extends TestCase
     public function test_appointment_inputs_are_sanitized_before_validation_and_persistence(): void
     {
         $user = User::factory()->create();
+        $hospital = Hospital::create([
+            'hospital_name' => 'San Carlos Hospital',
+            'province' => 'Negros Occidental',
+        ]);
         $appointmentDate = today()->addDay()->toDateString();
 
         $this->actingAs($user)->post(route('appointments.store'), [
+            'hospital_id' => $hospital->id,
             'service' => '<strong>plasma</strong>',
             'appointment_date' => '<strong>'.$appointmentDate.'</strong>',
-            'payment_method' => '<em>GCash</em>',
         ])->assertRedirect(route('dashboard'));
 
         $appointment = Appointment::query()->sole();
 
         $this->assertSame('Plasma donation', $appointment->service);
         $this->assertSame($appointmentDate, $appointment->appointment_date->toDateString());
-        $this->assertSame('GCash', $appointment->payment_method);
     }
 
     public function test_appointment_configuration_drives_the_form_validation_and_saved_values(): void
@@ -237,27 +305,28 @@ class AuthenticationAndAppointmentTest extends TestCase
                 'name' => 'Special screening',
                 'fee' => 1750,
             ],
-            'appointments.payment_methods.BankTransfer' => 'Bank transfer at clinic',
         ]);
         $user = User::factory()->create();
+        $hospital = Hospital::create([
+            'hospital_name' => 'Kabankalan Hospital',
+            'province' => 'Negros Occidental',
+        ]);
 
         $this->actingAs($user)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('value="special-screening" data-fee="1750">Special screening</option>', false)
-            ->assertSee('value="BankTransfer">Bank transfer at clinic</option>', false);
+            ->assertSee('value="special-screening" data-fee="1750">Special screening</option>', false);
 
         $this->post(route('appointments.store'), [
+            'hospital_id' => $hospital->id,
             'service' => 'special-screening',
             'appointment_date' => today()->addDay()->toDateString(),
-            'payment_method' => 'BankTransfer',
         ])->assertRedirect(route('dashboard'));
 
         $appointment = Appointment::query()->sole();
 
         $this->assertSame('Special screening', $appointment->service);
         $this->assertSame('1750.00', $appointment->fee);
-        $this->assertSame('BankTransfer', $appointment->payment_method);
     }
 
     public function test_authenticated_user_can_cancel_their_pending_appointment(): void
@@ -274,6 +343,77 @@ class AuthenticationAndAppointmentTest extends TestCase
             'id' => $appointment->id,
             'status' => 'Cancelled',
         ]);
+    }
+
+    public function test_admin_can_accept_a_pending_patient_appointment(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $patient = User::factory()->create(['role' => 'patient']);
+        $appointment = Appointment::factory()->for($patient)->create([
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('appointments.accept', $appointment))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('status', 'Appointment request accepted.');
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'status' => 'Approved',
+        ]);
+
+        $this->actingAs($patient)
+            ->get(route('dashboard'))
+            ->assertSeeText('Approved');
+    }
+
+    public function test_patient_cannot_accept_an_appointment_request(): void
+    {
+        $patient = User::factory()->create(['role' => 'patient']);
+        $appointment = Appointment::factory()->for($patient)->create();
+
+        $this->actingAs($patient)
+            ->post(route('appointments.accept', $appointment))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'status' => 'Pending',
+        ]);
+    }
+
+    public function test_admin_cannot_accept_a_non_pending_appointment(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $patient = User::factory()->create(['role' => 'patient']);
+        $appointment = Appointment::factory()->for($patient)->create([
+            'status' => 'Cancelled',
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('dashboard'))
+            ->post(route('appointments.accept', $appointment))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('error', 'Only pending appointment requests can be accepted.');
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'status' => 'Cancelled',
+        ]);
+    }
+
+    public function test_admin_cannot_create_patient_appointments(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->post(route('appointments.store'), [
+                'service' => 'screening',
+                'appointment_date' => today()->addDay()->toDateString(),
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('appointments', 0);
     }
 
     public function test_user_cannot_cancel_another_users_appointment(): void

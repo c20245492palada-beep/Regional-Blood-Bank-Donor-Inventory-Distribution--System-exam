@@ -138,11 +138,25 @@
         }
 
         .account-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             padding: 10px 16px;
             border-radius: 999px;
             background: rgba(138, 61, 120, 0.08);
             color: var(--primary-dark);
             font-weight: 600;
+        }
+
+        .role-badge {
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: var(--primary-dark);
+            color: #fff;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
         }
 
         .account-actions {
@@ -201,6 +215,10 @@
             grid-template-columns: repeat(5, minmax(180px, 1fr));
             gap: 18px;
             margin-bottom: 28px;
+        }
+
+        .stats-grid--patient {
+            grid-template-columns: repeat(3, minmax(180px, 1fr));
         }
 
         .stat-card {
@@ -264,6 +282,10 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+        }
+
+        .panel-header--appointments {
+            flex-wrap: wrap;
         }
 
         .panel-header h2 {
@@ -388,7 +410,8 @@
             cursor: pointer;
         }
 
-        .cancel-button {
+        .cancel-button,
+        .clear-appointments-button {
             border: 1px solid var(--danger);
             border-radius: 8px;
             padding: 8px 12px;
@@ -414,6 +437,42 @@
             width: 100%;
             border-collapse: collapse;
             margin-top: 8px;
+        }
+
+        .appointments-table {
+            min-width: 760px;
+        }
+
+        .appointments-table--admin {
+            min-width: 1050px;
+            table-layout: fixed;
+        }
+
+        .appointments-table--admin th,
+        .appointments-table--admin td {
+            padding: 14px 12px;
+            vertical-align: middle;
+        }
+
+        .appointments-table--admin th:nth-child(1) { width: 26%; }
+        .appointments-table--admin th:nth-child(2) { width: 18%; }
+        .appointments-table--admin th:nth-child(3) { width: 12%; }
+        .appointments-table--admin th:nth-child(4) { width: 11%; }
+        .appointments-table--admin th:nth-child(5) { width: 15%; }
+        .appointments-table--admin th:nth-child(6) { width: 9%; }
+        .appointments-table--admin th:nth-child(7) { width: 9%; }
+
+        .appointments-table--admin td:nth-child(n+3):nth-child(-n+7) {
+            white-space: nowrap;
+        }
+
+        .appointments-table--admin td:first-child .muted {
+            display: block;
+            overflow-wrap: anywhere;
+        }
+
+        .appointments-table--admin .booking-actions {
+            margin-top: 0;
         }
 
         th, td {
@@ -590,6 +649,12 @@
                     <span class="sidebar-icon" aria-hidden="true">◈</span>
                     <span>Blood stock</span>
                 </a>
+                @if (auth()->user()->isAdmin())
+                    <a class="sidebar-link" href="{{ route('operations.index') }}">
+                        <span class="sidebar-icon" aria-hidden="true">＋</span>
+                        <span>Manage inventory</span>
+                    </a>
+                @endif
                 <a class="sidebar-link" href="{{ route('settings.edit') }}">
                     <span class="sidebar-icon" aria-hidden="true">⚙</span>
                     <span>Settings</span>
@@ -600,7 +665,12 @@
         <main class="page-shell">
         <div class="topbar">
             <div class="account-actions">
-                <div class="account-pill">{{ auth()->user()->name }}</div>
+                <div class="account-pill">
+                    {{ auth()->user()->name }}
+                    @if (auth()->user()->isAdmin())
+                        <span class="role-badge">Admin</span>
+                    @endif
+                </div>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button class="logout-button" type="submit">Log out</button>
@@ -622,10 +692,11 @@
         @if (session('error'))
             <div class="flash-message error" role="alert">{{ session('error') }}</div>
         @endif
-        <section class="booking-panel panel" id="appointments" style="margin-bottom: 24px;">
+        @unless (auth()->user()->isAdmin())
+        <section class="booking-panel panel" style="margin-bottom: 24px;">
             <div class="panel-header">
                 <h2>Book an appointment</h2>
-                <span class="panel-tag">Payment required</span>
+                <span class="panel-tag">Appointment only</span>
             </div>
 
             @if ($errors->any())
@@ -641,6 +712,18 @@
                     @csrf
                     <div class="booking-grid">
                         <label>
+                            <span>Hospital in Negros Occidental</span>
+                            <select name="hospital_id" required>
+                                <option value="">Select hospital</option>
+                                @foreach ($hospitals as $hospital)
+                                    <option value="{{ $hospital->id }}" @selected((string) old('hospital_id') === (string) $hospital->id)>
+                                        {{ $hospital->hospital_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </label>
+
+                        <label>
                             <span>Clinic service</span>
                             <select name="service" id="service">
                                 @foreach ($appointmentServices as $serviceKey => $service)
@@ -654,15 +737,6 @@
                             <input type="date" name="appointment_date" min="{{ now()->toDateString() }}" value="{{ now()->addDay()->format('Y-m-d') }}" required />
                         </label>
 
-                        <label>
-                            <span>Payment method at the clinic</span>
-                            <select name="payment_method" required>
-                                @foreach ($paymentMethods as $paymentMethod => $label)
-                                    <option value="{{ $paymentMethod }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-
                         <div class="fee-box">
                             <span>Estimated fee</span>
                             <strong id="fee-display">₱{{ number_format(array_values($appointmentServices)[0]['fee'], 2) }}</strong>
@@ -670,45 +744,72 @@
                     </div>
 
                     <div class="booking-actions">
-                        <button type="submit">Schedule appointment</button>
+                        <button type="submit">Submit appointment</button>
                     </div>
                 </form>
             </div>
-            <p class="booking-notice">Your appointment and fee will be recorded. Payment is not charged online; please pay at the clinic using your selected method.</p>
+            <p class="booking-notice">Submit your appointment request first. An administrator must approve it before the appointment is confirmed. This is not a payment for donating blood.</p>
         </section>
+        @endunless
 
-        <section class="panel" style="margin-bottom: 28px;">
-            <div class="panel-header">
-                <h2>My appointments</h2>
+        <section class="panel" id="appointments" style="margin-bottom: 28px;">
+            <div class="panel-header panel-header--appointments">
+                <h2>{{ auth()->user()->isAdmin() ? 'All appointments' : 'My appointments' }}</h2>
                 <span class="panel-tag">{{ $appointments->count() }} total</span>
+                @if (auth()->user()->isAdmin() && $appointments->isNotEmpty())
+                    <form method="POST" action="{{ route('appointments.clear') }}" onsubmit="return confirm('Permanently delete all appointment records? This cannot be undone.')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="clear-appointments-button" type="submit">Clear all appointments</button>
+                    </form>
+                @endif
             </div>
 
             <div style="overflow-x: auto;">
-                <table>
+                <table class="appointments-table {{ auth()->user()->isAdmin() ? 'appointments-table--admin' : '' }}">
                     <thead>
                         <tr>
+                            @if (auth()->user()->isAdmin())
+                                <th>Requested by</th>
+                            @endif
+                            <th>Hospital</th>
                             <th>Service</th>
                             <th>Date</th>
                             <th>Fee</th>
-                            <th>Payment</th>
                             <th>Status</th>
-                            <th>Action</th>
+                            <th>{{ auth()->user()->isAdmin() ? 'Review' : 'Action' }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($appointments as $appointment)
                             <tr>
+                                @if (auth()->user()->isAdmin())
+                                    <td>
+                                        <strong>{{ $appointment->user->name }}</strong>
+                                        <span class="muted">{{ $appointment->user->email }}</span>
+                                    </td>
+                                @endif
+                                <td><strong>{{ $appointment->hospital?->hospital_name ?? 'Not specified' }}</strong></td>
                                 <td><strong>{{ $appointment->service }}</strong></td>
                                 <td>{{ $appointment->appointment_date->format('d M Y') }}</td>
                                 <td>₱{{ number_format((float) $appointment->fee, 2) }}</td>
-                                <td>{{ $appointment->payment_method }} · {{ $appointment->payment_status }}</td>
                                 <td>{{ $appointment->status }}</td>
                                 <td>
-                                    @if ($appointment->status === 'Pending')
-                                        <form method="POST" action="{{ route('appointments.cancel', $appointment) }}" onsubmit="return confirm('Cancel this appointment?')">
+                                    @if (auth()->user()->isAdmin() && $appointment->status === 'Pending')
+                                        <form method="POST" action="{{ route('appointments.accept', $appointment) }}">
                                             @csrf
-                                            <button class="cancel-button" type="submit">Cancel</button>
+                                            <div class="booking-actions">
+                                                <button type="submit">Accept</button>
+                                            </div>
                                         </form>
+                                    @elseif ($appointment->status === 'Pending' && $appointment->user_id === auth()->id())
+                                        <div class="booking-actions">
+                                            <span class="muted">Awaiting admin approval</span>
+                                            <form method="POST" action="{{ route('appointments.cancel', $appointment) }}" onsubmit="return confirm('Cancel this appointment?')">
+                                                @csrf
+                                                <button class="cancel-button" type="submit">Cancel</button>
+                                            </form>
+                                        </div>
                                     @else
                                         <span class="muted">—</span>
                                     @endif
@@ -716,7 +817,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="muted" style="padding: 24px 22px;">No appointments yet.</td>
+                                <td colspan="{{ auth()->user()->isAdmin() ? 7 : 6 }}" class="muted" style="padding: 24px 22px;">No appointments yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -724,7 +825,8 @@
             </div>
         </section>
 
-        <section class="stats-grid" id="health-indicators" aria-label="Key health indicators">
+        <section class="stats-grid {{ auth()->user()->isAdmin() ? '' : 'stats-grid--patient' }}" id="health-indicators" aria-label="Key health indicators">
+            @if (auth()->user()->isAdmin())
             <article class="stat-card">
                 <div class="stat-title">
                     <span>Accounts</span>
@@ -733,6 +835,7 @@
                 <p class="stat-value">{{ $stats['users'] }}</p>
                 <div class="stat-delta">Registered user accounts</div>
             </article>
+            @endif
 
             <article class="stat-card">
                 <div class="stat-title">
@@ -761,6 +864,7 @@
                 <div class="stat-delta">Cross-matched units</div>
             </article>
 
+            @if (auth()->user()->isAdmin())
             <article class="stat-card">
                 <div class="stat-title">
                     <span>Revenue</span>
@@ -769,6 +873,7 @@
                 <p class="stat-value">{{ number_format($stats['collection_total'], 2) }}</p>
                 <div class="stat-delta">Processing fee total</div>
             </article>
+            @endif
         </section>
 
         <section class="content-grid">
@@ -781,8 +886,12 @@
                 <table>
                     <thead>
                         <tr>
-                            <th>Bag</th>
-                            <th>Donor</th>
+                            @if (auth()->user()->isAdmin())
+                                <th>Bag</th>
+                                <th>Donor</th>
+                            @else
+                                <th>Date</th>
+                            @endif
                             <th>Hospital</th>
                             <th>Units</th>
                             <th>Status</th>
@@ -792,13 +901,20 @@
                         @forelse ($recentDistributions as $distribution)
                             <tr>
                                 <td>
-                                    <strong>{{ $distribution->bloodBag?->blood_bag_code ?? '—' }}</strong>
-                                    <span class="muted">{{ $distribution->issued_at?->format('d M Y') }}</span>
+                                    @if (auth()->user()->isAdmin())
+                                        <strong>{{ $distribution->bloodBag?->blood_bag_code ?? '—' }}</strong>
+                                        <span class="muted">{{ $distribution->issued_at?->format('d M Y') }}</span>
+                                    @else
+                                        <strong>{{ $distribution->issued_at?->format('d M Y') ?? '—' }}</strong>
+                                        <span class="muted">Distribution date</span>
+                                    @endif
                                 </td>
+                                @if (auth()->user()->isAdmin())
                                 <td>
                                     <strong>{{ $distribution->bloodBag?->donor?->donor_name ?? '—' }}</strong>
                                     <span class="muted">{{ $distribution->bloodBag?->donor?->blood_type ?? '—' }}{{ $distribution->bloodBag?->donor?->rh_factor ?? '' }}</span>
                                 </td>
+                                @endif
                                 <td>
                                     <strong>{{ $distribution->hospitalRequest?->hospital?->hospital_name ?? '—' }}</strong>
                                     <span class="muted">{{ $distribution->hospitalRequest?->blood_type ?? '—' }}{{ $distribution->hospitalRequest?->rh_factor ?? '' }}</span>
@@ -810,7 +926,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="muted" style="padding: 24px 22px;">No distribution records yet.</td>
+                                <td colspan="{{ auth()->user()->isAdmin() ? 5 : 4 }}" class="muted" style="padding: 24px 22px;">No distribution records yet.</td>
                             </tr>
                         @endforelse
                     </tbody>

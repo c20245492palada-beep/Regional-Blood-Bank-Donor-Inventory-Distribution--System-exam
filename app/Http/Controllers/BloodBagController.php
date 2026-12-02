@@ -8,6 +8,7 @@ use App\Models\BloodBag;
 use App\Models\Donor;
 use App\Services\BloodBankService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class BloodBagController extends Controller
@@ -51,6 +52,15 @@ class BloodBagController extends Controller
         $bag = $this->bloodBankService->createBloodBag($request->validated());
 
         return response()->json($bag->load('donor'), 201);
+    }
+
+    public function storeFromOperations(StoreBloodBagRequest $request): RedirectResponse
+    {
+        $this->bloodBankService->createBloodBag($request->validated());
+
+        return redirect()
+            ->route('operations.index')
+            ->with('status', 'Blood bag added to available stock.');
     }
 
     public function update(UpdateBloodBagRequest $request, int $bloodBag): JsonResponse

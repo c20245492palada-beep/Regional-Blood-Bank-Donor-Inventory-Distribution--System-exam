@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Appointment;
 use App\Models\BloodBag;
 use App\Models\DistributionLog;
+use App\Models\Hospital;
 use App\Models\HospitalRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ class DashboardController extends Controller
         $stats = [
             'users' => User::count(),
             'available_bags' => BloodBag::where('status', 'Available')->count(),
-            'pending_requests' => HospitalRequest::where('status', 'Pending')->count(),
+            'pending_requests' => HospitalRequest::whereIn('status', ['Pending', 'Partial'])->count(),
             'issued_units' => (int) DistributionLog::sum('units_issued'),
             'collection_total' => (float) DistributionLog::sum('processing_fee'),
         ];
@@ -43,13 +44,25 @@ class DashboardController extends Controller
                 'total' => (int) $stock->total,
             ]);
 
-        $appointments = Appointment::query()
-            ->where('user_id', $request->user()->getAuthIdentifier())
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        $appointmentsQuery = Appointment::query()
+            ->with(['user:id,name,email', 'hospital:id,hospital_name'])
             ->orderByDesc('appointment_date')
-            ->get();
+            ->orderByDesc('id');
+
+        if (! $user->isAdmin()) {
+            $appointmentsQuery->where('user_id', $user->getAuthIdentifier());
+        }
+
+        $appointments = $appointmentsQuery->get();
 
         $appointmentServices = config('appointments.services');
-        $paymentMethods = config('appointments.payment_methods');
+        $hospitals = Hospital::query()
+            ->where('province', 'Negros Occidental')
+            ->orderBy('hospital_name')
+            ->get();
 
         return view('dashboard', compact(
             'stats',
@@ -57,7 +70,7 @@ class DashboardController extends Controller
             'stockByGroup',
             'appointments',
             'appointmentServices',
-            'paymentMethods',
+            'hospitals',
         ));
     }
 }

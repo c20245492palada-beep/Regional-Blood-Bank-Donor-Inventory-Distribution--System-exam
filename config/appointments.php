@@ -7,9 +7,4 @@ return [
         'plasma' => ['name' => 'Plasma donation', 'fee' => 1200],
         'consultation' => ['name' => 'Doctor consultation', 'fee' => 1500],
     ],
-    'payment_methods' => [
-        'Cash' => 'Cash',
-        'GCash' => 'GCash at clinic',
-        'Card' => 'Card at clinic',
-    ],
 ];

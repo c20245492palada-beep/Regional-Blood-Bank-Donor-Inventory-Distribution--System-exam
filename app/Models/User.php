@@ -20,6 +20,7 @@ class User extends Authenticatable
         'email',
         'phone_number',
         'password',
+        'role',
     ];
 
     protected $hidden = [
@@ -32,6 +33,11 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
         ];
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === 'admin';
     }
 
     public function appointments(): HasMany
