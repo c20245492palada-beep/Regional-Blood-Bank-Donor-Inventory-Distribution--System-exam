@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Appointment;
 use App\Models\BloodBag;
 use App\Models\DistributionLog;
-use App\Models\Donor;
+use App\Models\Hospital;
 use App\Models\HospitalRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -18,15 +18,9 @@ class DashboardController extends Controller
         $stats = [
             'users' => User::count(),
             'available_bags' => BloodBag::where('status', 'Available')->count(),
-            'open_requests' => HospitalRequest::query()
-                ->whereIn('status', ['Pending', 'Partial'])
-                ->count(),
-            'issued_units' => (int) DistributionLog::query()
-                ->where('status', 'Completed')
-                ->sum('units_issued'),
-            'collection_total' => (float) DistributionLog::query()
-                ->where('status', 'Completed')
-                ->sum('processing_fee'),
+            'pending_requests' => HospitalRequest::whereIn('status', ['Pending', 'Partial'])->count(),
+            'issued_units' => (int) DistributionLog::sum('units_issued'),
+            'collection_total' => (float) DistributionLog::sum('processing_fee'),
         ];
 
         $recentDistributions = DistributionLog::with([
@@ -50,58 +44,33 @@ class DashboardController extends Controller
                 'total' => (int) $stock->total,
             ]);
 
-        $appointments = Appointment::query()
-            ->where('user_id', $request->user()->getAuthIdentifier())
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+
+        $appointmentsQuery = Appointment::query()
+            ->with(['user:id,name,email', 'hospital:id,hospital_name'])
             ->orderByDesc('appointment_date')
-            ->get();
+            ->orderByDesc('id');
 
-        $donors = Donor::query()
-            ->orderBy('donor_name')
-            ->get(['id', 'donor_national_id', 'donor_name', 'blood_type', 'rh_factor']);
+        if (! $user->isAdmin()) {
+            $appointmentsQuery->where('user_id', $user->getAuthIdentifier());
+        }
 
-        $availableBags = BloodBag::query()
-            ->where('status', 'Available')
-            ->with('donor:id,donor_name,blood_type,rh_factor')
-            ->latest('created_at')
-            ->latest('id')
-            ->take(10)
-            ->get();
-
-        $availableBagsForDistribution = BloodBag::query()
-            ->where('status', 'Available')
-            ->with('donor:id,donor_name,blood_type,rh_factor')
-            ->orderBy('blood_bag_code')
-            ->get(['id', 'donor_id', 'blood_bag_code']);
-
-        $openHospitalRequests = HospitalRequest::query()
-            ->whereIn('status', ['Pending', 'Partial'])
-            ->with('hospital:id,hospital_name')
-            ->orderBy('request_date')
-            ->orderBy('id')
-            ->get([
-                'id',
-                'hospital_id',
-                'request_date',
-                'blood_type',
-                'rh_factor',
-                'units_requested',
-                'status',
-            ]);
+        $appointments = $appointmentsQuery->get();
 
         $appointmentServices = config('appointments.services');
-        $paymentMethods = config('appointments.payment_methods');
+        $hospitals = Hospital::query()
+            ->where('province', 'Negros Occidental')
+            ->orderBy('hospital_name')
+            ->get();
 
         return view('dashboard', compact(
             'stats',
             'recentDistributions',
             'stockByGroup',
-            'donors',
-            'availableBags',
-            'availableBagsForDistribution',
-            'openHospitalRequests',
             'appointments',
             'appointmentServices',
-            'paymentMethods',
+            'hospitals',
         ));
     }
 }

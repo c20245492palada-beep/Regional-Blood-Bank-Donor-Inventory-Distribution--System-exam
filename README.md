@@ -81,7 +81,6 @@ The target dates below are suggested and can be adjusted to match the project sc
 |---|---|---|
 | Configure and verify the production email transport for password recovery. | Project developer / team (to be assigned) | November 20, 2026 |
 | Revoke or invalidate existing sessions after a password reset. | Project developer / team (to be assigned) | November 21, 2026 |
-| Define patient and administrator roles and add role-specific settings if required. | Project developer / team (to be assigned) | November 24, 2026 |
 | Complete final end-to-end regression tests and review production security configuration. | Project developer / team (to be assigned) | November 27, 2026 |
 
 ### 5. GitHub Repository Status
@@ -107,6 +106,20 @@ After signing in, select **Settings** from the dashboard.
 
 - **Profile information**: update the name, email address, or mobile contact number. Email addresses and phone numbers must be unique.
 - **Change password**: enter the current password, new password, and confirmation. The new password must be at least eight characters.
+
+## How to Manage Blood Bank Inventory
+
+After signing in with an administrator account, select **Manage inventory** from the dashboard.
+
+1. Register a donor with their blood type and RH factor.
+2. Register the hospital before recording its request.
+3. Add a blood bag for a registered donor. It becomes available stock.
+4. Record a hospital request, including the requested blood group and number of units.
+5. Select an available bag and an open request, then enter the processing fee to distribute one unit.
+
+The system checks blood-group compatibility, marks the bag as issued, and updates the request to **Partial** or **Fulfilled**. Dashboard totals refresh from the saved records. Patients select a hospital in Negros Occidental and submit an appointment request for administrator approval; the displayed clinic-service fee is an estimate, and online payment is currently disabled. Administrators can view all appointments with each requester's name and email. Patients see only their own appointments. Inventory and distribution operations are restricted to administrator accounts. Newly registered accounts are patients and cannot access inventory management.
+
+The configured administrator account is **Alexander Palada** (`alexandergreatlegend@gmail.com`). The existing **alex gwencgan** account (`solvic1409@gmail.com`) is a patient. Do not assign the administrator role through public registration; role changes must be made by an authorized administrator.
 
 ## Database and Tests
 
@@ -136,4 +149,3 @@ php artisan test --compact
 - Password reset rotates the account's `remember_token`, but does not automatically revoke every active browser session.
 - Password recovery depends on the configured email transport being able to deliver reset links.
 - Use HTTPS in production, set the correct production `APP_URL`, and do not leave `APP_DEBUG` enabled.
-- The app does not currently have separate patient and administrator roles.

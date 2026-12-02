@@ -54,13 +54,13 @@ class BloodBagController extends Controller
         return response()->json($bag->load('donor'), 201);
     }
 
-    public function storeFromDashboard(StoreBloodBagRequest $request): RedirectResponse
+    public function storeFromOperations(StoreBloodBagRequest $request): RedirectResponse
     {
-        $bag = $this->bloodBankService->createBloodBag($request->validated());
+        $this->bloodBankService->createBloodBag($request->validated());
 
         return redirect()
-            ->route('dashboard')
-            ->with('status', "Donation recorded as blood bag {$bag->blood_bag_code}.");
+            ->route('operations.index')
+            ->with('status', 'Blood bag added to available stock.');
     }
 
     public function update(UpdateBloodBagRequest $request, int $bloodBag): JsonResponse

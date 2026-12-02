@@ -58,13 +58,13 @@ class DistributionLogController extends Controller
         return response()->json($log, 201);
     }
 
-    public function storeFromDashboard(StoreDistributionLogRequest $request): RedirectResponse
+    public function storeFromOperations(StoreDistributionLogRequest $request): RedirectResponse
     {
-        $log = $this->bloodBankService->distribute($request->validated());
+        $this->bloodBankService->distribute($request->validated());
 
         return redirect()
-            ->route('dashboard')
-            ->with('status', "Blood bag {$log->bloodBag->blood_bag_code} issued successfully.");
+            ->route('operations.index')
+            ->with('status', 'Blood unit distributed and inventory updated.');
     }
 
     public function update(UpdateDistributionLogRequest $request, int $distributionLog): JsonResponse

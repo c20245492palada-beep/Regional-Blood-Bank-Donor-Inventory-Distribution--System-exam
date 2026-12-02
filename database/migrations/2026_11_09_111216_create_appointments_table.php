@@ -17,8 +17,6 @@ return new class extends Migration
             $table->string('service');
             $table->date('appointment_date');
             $table->decimal('fee', 10, 2);
-            $table->string('payment_method', 20);
-            $table->string('payment_status', 20)->default('Pending');
             $table->string('status', 20)->default('Pending');
             $table->timestamps();
 

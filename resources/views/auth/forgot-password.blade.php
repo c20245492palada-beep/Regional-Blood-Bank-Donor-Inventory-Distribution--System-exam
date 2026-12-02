@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="<?= e(str_replace('_', '-', app()->getLocale())) ?>">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -65,26 +65,26 @@
             <h1>Forgot Password?</h1>
             <p class="subtitle">Enter your email address and we'll send you a password reset link.</p>
 
-            <?php if (session('status')) { ?>
-                <div class="form-message" role="status"><?= e(session('status')) ?></div>
-            <?php } ?>
+            @if (session('status'))
+                <div class="form-message" role="status">{{ session('status') }}</div>
+            @endif
 
-            <?php if ($errors->any()) { ?>
+            @if ($errors->any())
                 <div class="form-message" role="alert">
-                    <?php foreach ($errors->all() as $error) { ?>
-                        <div><?= e($error) ?></div>
-                    <?php } ?>
+                    @foreach ($errors->all() as $error)
+                        <div>{{ $error }}</div>
+                    @endforeach
                 </div>
-            <?php } ?>
+            @endif
 
-            <form method="POST" action="<?= e(route('password.email')) ?>">
-                <?= csrf_field() ?>
+            <form method="POST" action="{{ route('password.email') }}">
+                @csrf
                 <label for="email">Email Address</label>
-                <input id="email" type="email" name="email" value="<?= e(old('email')) ?>" placeholder="Email Address" autocomplete="email" required autofocus>
+                <input id="email" type="email" name="email" value="{{ old('email') }}" placeholder="Email Address" autocomplete="email" required autofocus>
                 <button type="submit">Send Reset Link</button>
             </form>
 
-            <a href="<?= e(route('login')) ?>">Back to Login</a>
+            <a href="{{ route('login') }}">Back to Login</a>
         </main>
     </body>
 </html>
