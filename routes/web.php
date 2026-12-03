@@ -48,6 +48,8 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', EnsureUserIsAdmin::class])->group(function () {
     Route::post('/appointments/{appointment}/accept', [AppointmentController::class, 'accept'])->name('appointments.accept');
     Route::delete('/appointments', [AppointmentController::class, 'clear'])->name('appointments.clear');
+    Route::post('/operations/hospital-requests/{hospitalRequest}/approve', [HospitalRequestController::class, 'approve'])
+        ->name('operations.hospital-requests.approve');
     Route::get('/operations', [OperationsController::class, 'index'])->name('operations.index');
     Route::post('/operations/donors', [DonorController::class, 'store'])->name('operations.donors.store');
     Route::post('/operations/hospitals', [HospitalController::class, 'store'])->name('operations.hospitals.store');

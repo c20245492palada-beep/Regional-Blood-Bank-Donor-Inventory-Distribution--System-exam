@@ -18,7 +18,10 @@ class DashboardController extends Controller
         $stats = [
             'users' => User::count(),
             'available_bags' => BloodBag::where('status', 'Available')->count(),
-            'pending_requests' => HospitalRequest::whereIn('status', ['Pending', 'Partial'])->count(),
+            'pending_requests' => HospitalRequest::query()
+                ->where('approval_status', 'Approved')
+                ->whereIn('status', ['Pending', 'Partial'])
+                ->count(),
             'issued_units' => (int) DistributionLog::sum('units_issued'),
             'collection_total' => (float) DistributionLog::sum('processing_fee'),
         ];
@@ -61,6 +64,7 @@ class DashboardController extends Controller
         $appointmentServices = config('appointments.services');
         $hospitals = Hospital::query()
             ->where('province', 'Negros Occidental')
+            ->where('visible_to_patients', true)
             ->orderBy('hospital_name')
             ->get();
 

@@ -305,6 +305,40 @@
         </section>
 
         <section class="panel">
+            <div class="panel-header">
+                <h2>Hospital requests awaiting approval</h2>
+                <span class="muted">{{ $pendingApprovalRequests->count() }} request(s)</span>
+            </div>
+            @if ($pendingApprovalRequests->isEmpty())
+                <p class="empty-state">No hospital requests are waiting for approval.</p>
+            @else
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Hospital</th><th>Request date</th><th>Blood group</th><th>Units</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($pendingApprovalRequests as $hospitalRequest)
+                                <tr>
+                                    <td>{{ $hospitalRequest->hospital->hospital_name }}</td>
+                                    <td>{{ $hospitalRequest->request_date->format('d M Y') }}</td>
+                                    <td>{{ $hospitalRequest->blood_type }}{{ $hospitalRequest->rh_factor }}</td>
+                                    <td>{{ $hospitalRequest->units_requested }}</td>
+                                    <td>
+                                        <form method="POST" action="{{ route('operations.hospital-requests.approve', $hospitalRequest) }}">
+                                            @csrf
+                                            <button class="submit-button" type="submit">Approve request</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </section>
+
+        <section class="panel">
             <div class="panel-header"><h2>Distribute blood unit</h2></div>
             @if ($availableBags->isEmpty() || $openRequests->isEmpty())
                 <p class="empty-state">Distribution needs at least one available blood bag and one open hospital request.</p>

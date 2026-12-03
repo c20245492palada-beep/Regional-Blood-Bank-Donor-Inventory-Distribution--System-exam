@@ -14,13 +14,22 @@ class OperationsController extends Controller
     public function index(): View
     {
         $donors = Donor::query()->orderBy('donor_name')->get();
-        $hospitals = Hospital::query()->orderBy('hospital_name')->get();
+        $hospitals = Hospital::query()
+            ->where('visible_to_admin', true)
+            ->orderBy('hospital_name')
+            ->get();
         $availableBags = BloodBag::query()
             ->where('status', 'Available')
             ->with('donor')
             ->orderBy('donation_date')
             ->get();
+        $pendingApprovalRequests = HospitalRequest::query()
+            ->where('approval_status', 'Pending')
+            ->with('hospital')
+            ->orderBy('request_date')
+            ->get();
         $openRequests = HospitalRequest::query()
+            ->where('approval_status', 'Approved')
             ->whereIn('status', ['Pending', 'Partial'])
             ->with('hospital')
             ->orderBy('request_date')
@@ -35,6 +44,7 @@ class OperationsController extends Controller
             'donors',
             'hospitals',
             'availableBags',
+            'pendingApprovalRequests',
             'openRequests',
             'recentDistributions',
         ));

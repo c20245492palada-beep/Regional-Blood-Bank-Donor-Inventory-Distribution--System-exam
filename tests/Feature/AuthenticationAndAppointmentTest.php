@@ -259,6 +259,26 @@ class AuthenticationAndAppointmentTest extends TestCase
         $this->assertDatabaseCount('appointments', 0);
     }
 
+    public function test_patient_cannot_book_a_hospital_hidden_from_the_patient_list(): void
+    {
+        $hospital = Hospital::create([
+            'hospital_name' => 'Admin-only Hospital',
+            'province' => 'Negros Occidental',
+            'visible_to_patients' => false,
+            'visible_to_admin' => true,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('appointments.store'), [
+                'hospital_id' => $hospital->id,
+                'service' => 'plasma',
+                'appointment_date' => today()->addDay()->toDateString(),
+            ])
+            ->assertSessionHasErrors('hospital_id');
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
     public function test_past_appointment_date_is_rejected(): void
     {
         $hospital = Hospital::create([

@@ -47,6 +47,26 @@ class BloodBankOperationsTest extends TestCase
         $this->getJson('/api/blood-bags')->assertOk();
     }
 
+    public function test_admin_cannot_record_a_request_for_a_patient_only_hospital(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $hospital = Hospital::query()
+            ->where('hospital_name', 'Bacolod Adventist Medical Center')
+            ->sole();
+
+        $this->actingAs($admin)
+            ->post(route('operations.hospital-requests.store'), [
+                'hospital_id' => $hospital->id,
+                'request_date' => today()->toDateString(),
+                'blood_type' => 'O',
+                'rh_factor' => '+',
+                'units_requested' => 1,
+            ])
+            ->assertSessionHasErrors('hospital_id');
+
+        $this->assertDatabaseCount('hospital_requests', 0);
+    }
+
     public function test_guest_cannot_open_or_change_inventory_operations(): void
     {
         $this->get(route('operations.index'))
@@ -93,7 +113,9 @@ class BloodBankOperationsTest extends TestCase
         ])->assertRedirect(route('operations.index'))
             ->assertSessionHas('status', 'Hospital registered.');
 
-        $hospital = Hospital::query()->sole();
+        $hospital = Hospital::query()
+            ->where('hospital_name', 'Central Hospital')
+            ->sole();
 
         $this->post(route('operations.hospital-requests.store'), [
             'hospital_id' => $hospital->id,
@@ -102,9 +124,16 @@ class BloodBankOperationsTest extends TestCase
             'rh_factor' => '+',
             'units_requested' => 2,
         ])->assertRedirect(route('operations.index'))
-            ->assertSessionHas('status', 'Hospital request recorded.');
+            ->assertSessionHas('status', 'Hospital request submitted for admin approval.');
 
         $hospitalRequest = HospitalRequest::query()->sole();
+        $this->assertDatabaseHas('hospital_requests', [
+            'id' => $hospitalRequest->id,
+            'approval_status' => 'Pending',
+        ]);
+        $this->get(route('operations.index'))
+            ->assertSeeText('Hospital requests awaiting approval')
+            ->assertSee(route('operations.hospital-requests.approve', $hospitalRequest), false);
 
         $this->post(route('operations.blood-bags.store'), [
             'donor_id' => $donor->id,
@@ -114,6 +143,30 @@ class BloodBankOperationsTest extends TestCase
             ->assertSessionHas('status', 'Blood bag added to available stock.');
 
         $firstBag = BloodBag::query()->sole();
+
+        $this->from(route('operations.index'))
+            ->post(route('operations.distributions.store'), [
+                'blood_bag_id' => $firstBag->id,
+                'hospital_request_id' => $hospitalRequest->id,
+                'processing_fee' => '10.00',
+            ])
+            ->assertRedirect(route('operations.index'))
+            ->assertSessionHasErrors('hospital_request_id');
+
+        $this->assertDatabaseCount('distribution_logs', 0);
+        $this->assertDatabaseHas('blood_bags', [
+            'id' => $firstBag->id,
+            'status' => 'Available',
+        ]);
+
+        $this->post(route('operations.hospital-requests.approve', $hospitalRequest))
+            ->assertRedirect(route('operations.index'))
+            ->assertSessionHas('status', 'Hospital request approved.');
+
+        $this->assertDatabaseHas('hospital_requests', [
+            'id' => $hospitalRequest->id,
+            'approval_status' => 'Approved',
+        ]);
 
         $this->post(route('operations.distributions.store'), [
             'blood_bag_id' => $firstBag->id,
@@ -237,6 +290,53 @@ class BloodBankOperationsTest extends TestCase
         $response->assertOk()
             ->assertSee(e($dangerousName), false)
             ->assertDontSee($dangerousName, false);
+    }
+
+    public function test_patient_cannot_approve_a_hospital_request(): void
+    {
+        $hospital = Hospital::create(['hospital_name' => 'Approval Test Hospital']);
+        $hospitalRequest = HospitalRequest::create([
+            'hospital_id' => $hospital->id,
+            'request_date' => today(),
+            'blood_type' => 'O',
+            'rh_factor' => '+',
+            'units_requested' => 1,
+        ]);
+        $hospitalRequest->approval_status = 'Pending';
+        $hospitalRequest->save();
+
+        $this->actingAs(User::factory()->create(['role' => 'patient']))
+            ->post(route('operations.hospital-requests.approve', $hospitalRequest))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('hospital_requests', [
+            'id' => $hospitalRequest->id,
+            'approval_status' => 'Pending',
+        ]);
+    }
+
+    public function test_admin_cannot_reapprove_an_already_approved_hospital_request(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $hospital = Hospital::create(['hospital_name' => 'Approved Request Hospital']);
+        $hospitalRequest = HospitalRequest::create([
+            'hospital_id' => $hospital->id,
+            'request_date' => today(),
+            'blood_type' => 'A',
+            'rh_factor' => '-',
+            'units_requested' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('operations.index'))
+            ->post(route('operations.hospital-requests.approve', $hospitalRequest))
+            ->assertRedirect(route('operations.index'))
+            ->assertSessionHas('error', 'Only pending hospital requests can be approved.');
+
+        $this->assertDatabaseHas('hospital_requests', [
+            'id' => $hospitalRequest->id,
+            'approval_status' => 'Approved',
+        ]);
     }
 
     public function test_invalid_donor_blood_group_is_rejected(): void

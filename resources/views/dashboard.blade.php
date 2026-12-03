@@ -799,7 +799,7 @@
                                         <form method="POST" action="{{ route('appointments.accept', $appointment) }}">
                                             @csrf
                                             <div class="booking-actions">
-                                                <button type="submit">Accept</button>
+                                                <button type="submit">Approve</button>
                                             </div>
                                         </form>
                                     @elseif ($appointment->status === 'Pending' && $appointment->user_id === auth()->id())

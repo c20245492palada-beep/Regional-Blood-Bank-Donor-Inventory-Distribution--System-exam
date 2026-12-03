@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Appointment;
 use App\Models\Donor;
+use App\Models\Hospital;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -65,6 +66,34 @@ class DashboardTest extends TestCase
             ->assertSeeText('Open hospital requests')
             ->assertDontSeeText('Revenue')
             ->assertDontSeeText('Registered user accounts');
+    }
+
+    public function test_patient_hospital_choices_are_separate_from_the_admin_hospital_list(): void
+    {
+        $adminHospital = Hospital::create([
+            'hospital_name' => 'Admin Inventory Hospital',
+            'province' => 'Negros Occidental',
+            'visible_to_patients' => false,
+            'visible_to_admin' => true,
+        ]);
+        $patient = User::factory()->create(['role' => 'patient']);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($patient)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSeeText('Corazon Locsin Montelibano Memorial Regional Hospital')
+            ->assertSeeText('Bacolod Adventist Medical Center')
+            ->assertSeeText('Riverside Medical Center, Inc.')
+            ->assertDontSeeText($adminHospital->hospital_name);
+
+        $this->actingAs($admin)
+            ->get(route('operations.index'))
+            ->assertOk()
+            ->assertSeeText($adminHospital->hospital_name)
+            ->assertDontSeeText('Corazon Locsin Montelibano Memorial Regional Hospital')
+            ->assertDontSeeText('Bacolod Adventist Medical Center')
+            ->assertDontSeeText('Riverside Medical Center, Inc.');
     }
 
     public function test_patient_distribution_report_does_not_expose_donor_names_or_admin_controls(): void

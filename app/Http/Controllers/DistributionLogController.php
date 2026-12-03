@@ -36,6 +36,7 @@ class DistributionLogController extends Controller
                 ->orderBy('blood_bag_code')
                 ->get(['id', 'donor_id', 'blood_bag_code', 'donation_date', 'status']),
             'open_requests' => HospitalRequestModel::query()
+                ->where('approval_status', 'Approved')
                 ->whereIn('status', ['Pending', 'Partial'])
                 ->with('hospital:id,hospital_name')
                 ->orderBy('request_date')

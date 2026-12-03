@@ -66,6 +66,12 @@ class BloodBankService
                 ->lockForUpdate()
                 ->findOrFail($data['hospital_request_id']);
 
+            if ($request->approval_status !== 'Approved') {
+                throw ValidationException::withMessages([
+                    'hospital_request_id' => 'This hospital request must be approved before distribution.',
+                ]);
+            }
+
             if ($bag->status !== 'Available') {
                 throw ValidationException::withMessages([
                     'blood_bag_id' => 'This blood bag is not available for distribution.',
@@ -84,7 +90,7 @@ class BloodBankService
                 $request->rh_factor
             );
 
-            if (!$this->isCompatible($donorType, $donorRh, $recipientType, $recipientRh)) {
+            if (! $this->isCompatible($donorType, $donorRh, $recipientType, $recipientRh)) {
                 throw ValidationException::withMessages([
                     'blood_bag_id' => 'The selected blood bag is not compatible with the hospital request.',
                 ]);
@@ -93,7 +99,7 @@ class BloodBankService
             $request->blood_type = $recipientType;
             $request->rh_factor = $recipientRh;
 
-            if (!in_array($request->status, ['Pending', 'Partial'], true)) {
+            if (! in_array($request->status, ['Pending', 'Partial'], true)) {
                 throw ValidationException::withMessages([
                     'hospital_request_id' => 'This hospital request is no longer open for distribution.',
                 ]);
@@ -151,7 +157,7 @@ class BloodBankService
     {
         $this->normalizeDonor($donor);
 
-        return $donor->blood_type . $donor->rh_factor;
+        return $donor->blood_type.$donor->rh_factor;
     }
 
     private function normalizeDonor(Donor $donor): void
@@ -172,7 +178,7 @@ class BloodBankService
     {
         $bloodType = strtoupper(trim(strip_tags($bloodType)));
 
-        if (!preg_match('/^(AB|A|B|O)([+-])?$/', $bloodType, $matches)) {
+        if (! preg_match('/^(AB|A|B|O)([+-])?$/', $bloodType, $matches)) {
             throw ValidationException::withMessages([
                 'blood_type' => 'Blood type must be A, B, AB, or O, optionally followed by an RH sign.',
             ]);

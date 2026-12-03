@@ -35,7 +35,9 @@ class StoreAppointmentRequest extends FormRequest
                 'required',
                 'integer',
                 Rule::exists('hospitals', 'id')->where(
-                    fn ($query) => $query->where('province', 'Negros Occidental')
+                    fn ($query) => $query
+                        ->where('province', 'Negros Occidental')
+                        ->where('visible_to_patients', true)
                 ),
             ],
             'service' => ['required', 'string', Rule::in(array_keys(config('appointments.services')))],
